@@ -1,28 +1,17 @@
+import { request } from "./http";
 import { getCart } from "./cartApi";
-import { getProduct, getProducts } from "./productApi";
+import { getProduct } from "./productApi";
 import { getProductReviews } from "./reviewApi";
+
+const BASE_URL =
+  import.meta.env.VITE_GATEWAY_URL ||
+  import.meta.env.VITE_PRODUCT_URL ||
+  "http://localhost:8080";
 
 // Daftar produk beserta ringkasan rating.
 export async function getProductsWithRating() {
-  const products = await getProducts();
-
-  return Promise.all(
-    products.map(async (product) => {
-      try {
-        const { summary } = await getProductReviews(product.id);
-
-        return {
-          ...product,
-          rating: summary,
-        };
-      } catch {
-        return {
-          ...product,
-          rating: null,
-        };
-      }
-    }),
-  );
+  const result = await request(BASE_URL, "/catalog");
+  return result.data;
 }
 
 // Detail produk beserta ulasannya.

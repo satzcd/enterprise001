@@ -1,6 +1,6 @@
 import { request } from "./http";
 
-const BASE_URL = import.meta.env.VITE_REVIEW_URL;
+const BASE_URL = import.meta.env.VITE_GATEWAY_URL || import.meta.env.VITE_REVIEW_URL || "http://localhost:8080";
 
 export const getProductReviews = (productId) =>
   request(BASE_URL, `/reviews/product/${productId}`).then((reviews) => ({

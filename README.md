@@ -1,6 +1,6 @@
 # Enterprise Microservices
 
-Proyek UTS implementasi arsitektur microservices untuk aplikasi e-commerce. Repository ini terdiri dari Product Service, Cart Service, Review Service, dan Order Service yang berkomunikasi melalui HTTP API.
+Proyek UTS implementasi arsitektur microservices untuk aplikasi e-commerce. Repository ini terdiri dari API Gateway, Product Service, Cart Service, Review Service, dan Order Service yang berkomunikasi melalui HTTP API.
 
 ## Arsitektur
 
@@ -8,6 +8,7 @@ Setiap service memiliki tanggung jawab dan database masing-masing.
 
 | Service | Teknologi | Database | Port |
 |---|---|---|---:|
+| API Gateway | Node.js, Express | — | 8080 |
 | Product Service | Node.js, Express | MySQL | 3000 |
 | Cart Service | Laravel | PostgreSQL | 3001 |
 | Review Service | Python, Flask | MongoDB | 3002 |
@@ -31,6 +32,7 @@ Order Service tidak membaca database milik service lain secara langsung. Komunik
 - `cart-service/` — Cart Service.
 - `review-service/` — Review Service.
 - `order-service/` — Order Service.
+- `gateway/` — API Gateway untuk meneruskan request dan menggabungkan katalog.
 - `ecommerce-ui/` — Direktori aplikasi UI.
 - `docker-compose.yml` — Konfigurasi layanan dan database.
 
@@ -71,6 +73,10 @@ docker compose up --build -d
 ```
 
 Perintah tersebut membangun image dan menjalankan seluruh service beserta database masing-masing.
+API Gateway dapat diakses melalui `http://localhost:8080`. Jika port tersebut sudah digunakan,
+atur `GATEWAY_PORT` pada file `.env` di direktori utama, misalnya `GATEWAY_PORT=8081`.
+Untuk mengarahkan UI ke port Gateway yang dipilih, salin `ecommerce-ui/.env.example` menjadi
+`ecommerce-ui/.env` dan sesuaikan `VITE_GATEWAY_URL`.
 
 ### 4. Periksa status container
 
@@ -109,6 +115,27 @@ docker compose start
 ```
 
 Untuk mempertahankan data database, jangan gunakan `docker compose down -v`.
+
+## API Gateway
+
+Gateway meneruskan endpoint `/products`, `/carts`, `/reviews`, dan `/orders` ke service terkait
+serta menyediakan health check di `/health`. UI mengambil katalog melalui satu request browser ke
+`GET /catalog`; Gateway mengambil daftar produk dan menambahkan ringkasan `rating` dari Review
+Service. Jika Review Service tidak tersedia, produk tetap dikembalikan dengan `rating: null`.
+Jika Product Service tidak dapat dihubungi, Gateway mengembalikan `503`; jika Product Service
+mengembalikan status error, Gateway mengembalikan `502`.
+
+Contoh:
+
+```bash
+curl -i http://localhost:8080/health
+curl -i http://localhost:8080/products
+curl -i http://localhost:8080/catalog
+```
+
+Port Gateway dapat diubah melalui `GATEWAY_PORT` di file `.env`. Saat Gateway dijalankan di luar
+Docker, URL service dapat dikonfigurasi dengan `PRODUCT_URL`, `CART_URL`, `REVIEW_URL`, dan
+`ORDER_URL`; nilai default masing-masing adalah `http://localhost:3000` hingga `:3003`.
 
 ## Order Service API
 
