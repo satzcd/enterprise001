@@ -1,388 +1,416 @@
-# Enterprise Microservices
+<p align="center">
+  <img src="https://capsule-render.vercel.app/api?type=rect&color=0:0F172A,100:1D4ED8&height=190&section=header&text=Enterprise%20E-Commerce%20Platform&fontSize=34&fontColor=FFFFFF&fontAlignY=40&desc=An%20HTTP-based%20microservices%20reference%20implementation&descAlignY=66&descSize=15" alt="Enterprise E-Commerce Platform banner" width="100%">
+</p>
 
-Proyek UTS implementasi arsitektur microservices untuk aplikasi e-commerce. Repository ini terdiri dari API Gateway, Product Service, Cart Service, Review Service, dan Order Service yang berkomunikasi melalui HTTP API.
+<p align="center">
+  <strong>A portfolio-ready e-commerce system built from independently deployable services.</strong>
+</p>
 
-## Arsitektur
+<p align="center">
+  <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-Express-339933?logo=nodedotjs&logoColor=white" alt="Node.js and Express"></a>
+  <a href="https://laravel.com/"><img src="https://img.shields.io/badge/PHP-Laravel-FF2D20?logo=laravel&logoColor=white" alt="PHP and Laravel"></a>
+  <a href="https://www.python.org/"><img src="https://img.shields.io/badge/Python-Flask-3776AB?logo=python&logoColor=white" alt="Python and Flask"></a>
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/React-Vite-61DAFB?logo=react&logoColor=black" alt="React and Vite"></a>
+  <a href="https://docs.docker.com/compose/"><img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white" alt="Docker Compose"></a>
+</p>
 
-Setiap service memiliki tanggung jawab dan database masing-masing.
+An educational e-commerce project demonstrating service boundaries, HTTP-based service-to-service communication, API aggregation, and service-owned databases. The platform includes a React storefront, an API Gateway, and four backend services.
 
-| Service | Teknologi | Database | Port |
+> **Project scope:** This is a learning and portfolio project, not a production-ready commerce platform. See [Design Decisions and Limitations](#design-decisions-and-limitations) before using it beyond local development.
+
+## Table of Contents
+
+- [Architecture](#architecture)
+- [Services and Responsibilities](#services-and-responsibilities)
+- [Repository Structure](#repository-structure)
+- [Prerequisites](#prerequisites)
+- [Quick Start](#quick-start)
+- [Configuration](#configuration)
+- [API Reference](#api-reference)
+  - [Gateway](#gateway)
+  - [Product Service](#product-service-api)
+  - [Cart Service](#cart-service-api)
+  - [Review Service](#review-service-api)
+  - [Order Service](#order-service-api)
+- [Checkout Workflow](#checkout-workflow)
+- [Data Model and Persistence](#data-model-and-persistence)
+- [Testing](#testing)
+- [Design Decisions and Limitations](#design-decisions-and-limitations)
+- [Further Documentation](#further-documentation)
+
+## Architecture
+
+The browser-facing UI sends requests to the Gateway. The Gateway proxies service endpoints and provides a catalog aggregation endpoint. Each backend service owns its database; cross-service data is obtained over HTTP rather than by querying another service's database.
+
+```mermaid
+flowchart LR
+    Browser[Web Browser] --> UI[React + Vite UI]
+    UI -->|HTTP| Gateway[API Gateway<br/>Node.js + Express]
+
+    Gateway -->|Proxy: /products| Product[Product Service<br/>Node.js + Express]
+    Gateway -->|Proxy: /carts| Cart[Cart Service<br/>Laravel]
+    Gateway -->|Proxy: /reviews| Review[Review Service<br/>Python + Flask]
+    Gateway -->|Proxy: /orders| Order[Order Service<br/>Laravel]
+    Gateway -.->|GET products + rating summaries| Product
+    Gateway -.->|GET review summaries| Review
+
+    Product --> ProductDB[(MySQL<br/>product-db)]
+    Cart --> CartDB[(PostgreSQL<br/>cart-db)]
+    Review --> ReviewDB[(MongoDB<br/>review-db)]
+    Order --> OrderDB[(MySQL<br/>order-db)]
+
+    Cart -.->|Validate product| Product
+    Review -.->|Validate product on review creation| Product
+    Order -.->|Read product details| Product
+    Order -.->|Read and clear cart| Cart
+```
+
+Solid arrows represent the browser/API path and service-owned persistence. Dashed arrows represent service-to-service HTTP calls.
+
+| Component | Technology | Data store | Local port |
 |---|---|---|---:|
+| Web UI | React, Vite | — | 5173 (Vite default) |
 | API Gateway | Node.js, Express | — | 8080 |
 | Product Service | Node.js, Express | MySQL | 3000 |
-| Cart Service | Laravel | PostgreSQL | 3001 |
+| Cart Service | Laravel, PHP | PostgreSQL | 3001 |
 | Review Service | Python, Flask | MongoDB | 3002 |
-| Order Service | Laravel | MySQL | 3003 |
+| Order Service | Laravel, PHP | MySQL | 3003 |
 
-### Alur komunikasi Order Service
+The UI is not a Docker Compose service; run it separately as described in [Quick Start](#quick-start).
 
-1. Client mengirim permintaan checkout ke Order Service.
-2. Order Service mengambil cart pengguna dari Cart Service.
-3. Order Service mengambil detail produk dari Product Service.
-4. Order Service memvalidasi produk dan ketersediaan stok.
-5. Order Service menyimpan order dan item order dalam transaksi database.
-6. Nama dan harga produk disimpan sebagai snapshot pada item order.
-7. Setelah order berhasil disimpan, Order Service meminta Cart Service mengosongkan cart.
+## Services and Responsibilities
 
-Order Service tidak membaca database milik service lain secara langsung. Komunikasi antarlayanan dilakukan melalui HTTP API.
+| Service | Responsibilities |
+|---|---|
+| **API Gateway** | Routes `/products`, `/carts`, `/reviews`, and `/orders` to their respective services. `GET /catalog` combines Product Service results with Review Service rating summaries. |
+| **Product Service** | Owns the product catalog, including product details, price, stock, and image data. Provides product CRUD endpoints and is queried by Cart, Review, and Order services. |
+| **Cart Service** | Owns per-user cart items. Validates products with Product Service when adding an item, and supports retrieving, updating, removing, and clearing a cart. |
+| **Review Service** | Owns product reviews and their rating summaries. Validates the referenced product with Product Service when a review is created. |
+| **Order Service** | Checks out a user's cart, reads product details, validates product availability and stock, stores the order and item snapshots transactionally, and requests that Cart Service clear the cart. It also exposes order lookup and a simulated payment status transition. |
+| **Web UI** | React storefront that uses the Gateway for the catalog and service APIs for product, cart, review, and order workflows. |
 
-## Struktur Repository
+## Repository Structure
 
-- `product-service/` — Product Service.
-- `cart-service/` — Cart Service.
-- `review-service/` — Review Service.
-- `order-service/` — Order Service.
-- `gateway/` — API Gateway untuk meneruskan request dan menggabungkan katalog.
-- `ecommerce-ui/` — Direktori aplikasi UI.
-- `docker-compose.yml` — Konfigurasi layanan dan database.
+```text
+enterprise001/
+├── cart-service/       # Laravel cart API, migrations, and tests
+├── docs/               # Operational and Docker verification notes
+├── ecommerce-ui/       # React + Vite storefront
+├── gateway/            # Express API Gateway and catalog aggregation
+├── insomnia/           # Insomnia request collection
+├── order-service/      # Laravel order API, migrations, and tests
+├── product-service/    # Express product API and MySQL initialization
+├── review-service/     # Flask review API and MongoDB integration
+├── docker-compose.yml  # Backend services and their databases
+└── README.md
+```
 
-## Prasyarat
+## Prerequisites
 
-- Git.
-- Docker Engine.
-- Docker Compose plugin.
+- Git
+- Docker Engine with the Docker Compose plugin
+- Node.js and npm, only if you want to run the web UI outside Docker
+- PHP 8.3+ and Composer, only if you want to run Order Service tests locally
 
-Docker harus berjalan sebelum menjalankan perintah Compose.
+Ensure Docker is running before using Compose. Compose builds and runs the Gateway, four backend services, and four databases.
 
-## Menjalankan Seluruh Layanan
+## Quick Start
 
-### 1. Clone repository
+### 1. Clone the repository
 
 ```bash
 git clone https://github.com/satzcd/enterprise001.git
 cd enterprise001
 ```
 
-### 2. Persiapan environment
-
-Cart Service Laravel membutuhkan `APP_KEY`. Buat key baru menggunakan Docker tanpa perlu memasang PHP secara lokal.
-
-```bash
-printf 'CART_APP_KEY=%s\n' \
-  "$(docker run --rm php:8.4-cli -r 'echo "base64:".base64_encode(random_bytes(32));')" > .env
-```
-
-Perintah tersebut membuat file `.env` di direktori utama repository.
-
-Pastikan file `.env` tidak di-commit ke GitHub karena berisi konfigurasi lokal dan application key.
-
-### 3. Jalankan seluruh layanan
+### 2. Build and start the backend stack
 
 ```bash
 docker compose up --build -d
 ```
 
-Perintah tersebut membangun image dan menjalankan seluruh service beserta database masing-masing.
-API Gateway dapat diakses melalui `http://localhost:8080`. Jika port tersebut sudah digunakan,
-atur `GATEWAY_PORT` pada file `.env` di direktori utama, misalnya `GATEWAY_PORT=8081`.
-Untuk mengarahkan UI ke port Gateway yang dipilih, salin `ecommerce-ui/.env.example` menjadi
-`ecommerce-ui/.env` dan sesuaikan `VITE_GATEWAY_URL`.
+On a first run, Compose builds the service images, creates the databases, initializes the product database with sample products, and runs the Laravel migrations. The Product Service SQL initialization runs only when its data volume is first created; Laravel migrations run when their service containers start.
 
-### 4. Periksa status container
+The Gateway is available at `http://localhost:8080`. Check container status and follow logs with:
 
 ```bash
 docker compose ps
-```
-
-Pastikan seluruh container berjalan dan database sudah berstatus `healthy`.
-
-### 5. Lihat log
-
-Seluruh service:
-
-```bash
 docker compose logs -f
 ```
 
-Khusus Order Service:
+The database containers have Compose health checks. Application containers do not define Docker health checks, so `Up` indicates that a container is running, not that every dependency-backed API request has already succeeded. Verify the Gateway directly:
 
 ```bash
-docker compose logs -f order-service
+curl -i http://localhost:8080/health
+curl -i http://localhost:8080/catalog
 ```
 
-### 6. Menghentikan dan menjalankan kembali layanan
+### 3. Run the web UI (optional)
 
-Menghentikan container tanpa menghapus data:
+In another terminal:
+
+```bash
+cd ecommerce-ui
+npm install
+cp .env.example .env
+npm run dev
+```
+
+Open the URL printed by Vite (typically `http://localhost:5173`). The provided `.env.example` points the UI at `http://localhost:8080`. In PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
+
+### 4. Change the Gateway host port (optional)
+
+The Compose file publishes the Gateway on host port `8080` by default. To use another host port, create a root `.env` file containing, for example:
+
+```dotenv
+GATEWAY_PORT=8081
+```
+
+Then recreate the Gateway:
+
+```bash
+docker compose up -d --force-recreate gateway
+```
+
+If running the UI, update `VITE_GATEWAY_URL` in `ecommerce-ui/.env` to match, for example `http://localhost:8081`.
+
+### 5. Stop the stack
+
+Stop containers without deleting database data:
 
 ```bash
 docker compose stop
 ```
 
-Menjalankan kembali:
+Start the stopped containers again with `docker compose start`. To remove containers and the Compose network while retaining named volumes, use `docker compose down`. **Do not use `docker compose down -v` unless you intend to delete all persisted database data.**
 
-```bash
-docker compose start
-```
+## Configuration
 
-Untuk mempertahankan data database, jangan gunakan `docker compose down -v`.
+### Compose and local UI
 
-## API Gateway
+| Variable | Used by | Default / purpose |
+|---|---|---|
+| `GATEWAY_PORT` | Root Compose file | Host port published for the Gateway; defaults to `8080`. Set in the root `.env` file. |
+| `PRODUCT_URL` | Gateway | Product Service URL inside Compose: `http://product-service:3000`. |
+| `CART_URL` | Gateway | Cart Service URL inside Compose: `http://cart-service:3001`. |
+| `REVIEW_URL` | Gateway | Review Service URL inside Compose: `http://review-service:3002`. |
+| `ORDER_URL` | Gateway | Order Service URL inside Compose: `http://order-service:3003`. |
+| `VITE_GATEWAY_URL` | Web UI | Gateway URL used by the browser; defaults to `http://localhost:8080` in `.env.example`. |
 
-Gateway meneruskan endpoint `/products`, `/carts`, `/reviews`, dan `/orders` ke service terkait
-serta menyediakan health check di `/health`. UI mengambil katalog melalui satu request browser ke
-`GET /catalog`; Gateway mengambil daftar produk dan menambahkan ringkasan `rating` dari Review
-Service. Jika Review Service tidak tersedia, produk tetap dikembalikan dengan `rating: null`.
-Jika Product Service tidak dapat dihubungi, Gateway mengembalikan `503`; jika Product Service
-mengembalikan status error, Gateway mengembalikan `502`.
+When running the Gateway outside Compose, it also accepts `PRODUCT_SERVICE_URL`, `CART_SERVICE_URL`, `REVIEW_SERVICE_URL`, and `ORDER_SERVICE_URL` as aliases for the corresponding `*_URL` variables.
 
-Contoh:
+### Service-specific settings
+
+The root Compose file supplies database connection settings and inter-service URLs to each backend. Service-level `.env.example` files are intended as templates for local development:
+
+- Product Service: `product-service/.env.example` (`DB_HOST`, `DB_USER`, `DB_PASSWORD`, `DB_NAME`)
+- Cart Service: `cart-service/.env.example` (Laravel and PostgreSQL settings)
+- Review Service: `review-service/.env.example` (Flask and MongoDB settings)
+- Order Service: `order-service/.env.example` (Laravel, MySQL, and dependency URLs)
+
+Order Service's key settings include `APP_ENV`, `APP_DEBUG`, `APP_KEY`, `LOG_CHANNEL`, `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `CART_SERVICE_URL`, and `PRODUCT_SERVICE_URL`.
+
+The Compose file currently uses development credentials and enables Laravel debug mode for Order Service. Do not reuse these credentials or enable debug mode in a production deployment. Keep local `.env` files and real credentials out of version control.
+
+## API Reference
+
+Routes under `/products`, `/carts`, `/reviews`, and `/orders` can be called through the Gateway at `http://localhost:8080` or directly on the service ports listed below. Service health routes are direct service endpoints; the Gateway's own health endpoint is `GET /health`. Laravel API paths are registered without the conventional `/api` prefix in this project.
+
+### Gateway
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/health` | Gateway process health response. Does not check dependency readiness. |
+| `GET` | `/catalog` | Returns products from Product Service with a rating summary from Review Service. |
+| Any supported method | `/products...` | Proxies to Product Service. |
+| Any supported method | `/carts...` | Proxies to Cart Service. |
+| Any supported method | `/reviews...` | Proxies to Review Service. |
+| Any supported method | `/orders...` | Proxies to Order Service. |
+
+Example:
 
 ```bash
 curl -i http://localhost:8080/health
-curl -i http://localhost:8080/products
 curl -i http://localhost:8080/catalog
 ```
 
-Port Gateway dapat diubah melalui `GATEWAY_PORT` di file `.env`. Saat Gateway dijalankan di luar
-Docker, URL service dapat dikonfigurasi dengan `PRODUCT_URL`, `CART_URL`, `REVIEW_URL`, dan
-`ORDER_URL`; nilai default masing-masing adalah `http://localhost:3000` hingga `:3003`.
+The catalog response is shaped as `{ "data": [...] }`. Each product includes a `rating` object with `average_rating` and `total_reviews`; the value is `null` when the review summary cannot be loaded. A Product Service connection failure returns `503`, an unsuccessful Product Service response or invalid product payload returns `502`.
 
-## Order Service API
+### Product Service API
 
-Base URL:
+Direct base URL: `http://localhost:3000`
 
-```text
-http://localhost:3003
-```
-
-### Daftar Endpoint
-
-| Method | Endpoint | Keterangan |
+| Method | Path | Description |
 |---|---|---|
-| GET | `/health` | Health check |
-| POST | `/orders` | Membuat pesanan dari cart pengguna |
-| GET | `/orders/{id}` | Mengambil detail pesanan |
-| GET | `/orders/user/{userId}` | Mengambil daftar pesanan pengguna |
-| PATCH | `/orders/{id}/pay` | Mengubah status pesanan menjadi PAID |
+| `GET` | `/health` | Health check. |
+| `GET` | `/products` | List products. Response contains `message` and a `data` array. |
+| `GET` | `/products/{id}` | Get a product by ID. |
+| `POST` | `/products` | Create a product. |
+| `PUT` | `/products/{id}` | Replace product fields. |
+| `DELETE` | `/products/{id}` | Delete a product. |
 
-Daftar pesanan mendukung filter status:
-
-```text
-GET /orders/user/10002?status=PENDING
-GET /orders/user/10002?status=PAID
-```
-
-Status pesanan yang digunakan:
-
-- `PENDING`
-- `PAID`
-
-### Contoh Request
-
-Semua contoh menggunakan `curl` dan dapat dijalankan melalui Git Bash.
-
-**Health check**
+Product create and update requests use JSON fields `name`, `description`, `price`, `stock`, and `image`. The `image` field is required and must be valid Base64 data no larger than 2 MiB.
 
 ```bash
-curl -i http://localhost:3003/health
+curl -i http://localhost:8080/products
+curl -i http://localhost:8080/products/1
 ```
 
-**Membuat pesanan**
+### Cart Service API
 
-Order dibuat berdasarkan cart pengguna. Cart harus sudah berisi produk.
+Direct base URL: `http://localhost:3001`
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/up` | Laravel framework health endpoint. |
+| `GET` | `/carts/{userId}` | List cart items for a user. |
+| `POST` | `/carts` | Add a product to a user's cart. |
+| `PUT` | `/carts/items/{id}` | Set a cart item's quantity. |
+| `DELETE` | `/carts/items/{id}` | Remove a cart item. |
+| `DELETE` | `/carts/{userId}` | Clear a user's cart. |
+
+Add a product to a cart (the product must exist):
 
 ```bash
-curl -i -X POST http://localhost:3003/orders \
-  -H "Accept: application/json" \
+curl -i -X POST http://localhost:8080/carts \
   -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"user_id":10002,"product_id":1,"quantity":2}'
+```
+
+Update quantity and retrieve the user's cart:
+
+```bash
+curl -i http://localhost:8080/carts/10002
+# Replace 1 with the cart item ID returned by the add-item request.
+curl -i -X PUT http://localhost:8080/carts/items/1 \
+  -H "Content-Type: application/json" \
+  -d '{"quantity":3}'
+```
+
+### Review Service API
+
+Direct base URL: `http://localhost:3002`
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/health` | Health check. |
+| `GET` | `/reviews/product/{productId}` | List product reviews and return rating summary. |
+| `GET` | `/reviews/{reviewId}` | Get a review by its MongoDB ID. |
+| `POST` | `/reviews` | Create a review. |
+| `PUT` | `/reviews/{reviewId}` | Update a review's rating and/or comment. |
+| `DELETE` | `/reviews/{reviewId}` | Delete a review. |
+
+Create a review for an existing product. `rating` must be an integer from 1 to 5; `comment` is optional and limited to 1,000 characters:
+
+```bash
+curl -i -X POST http://localhost:8080/reviews \
+  -H "Content-Type: application/json" \
+  -d '{"product_id":1,"user_id":10002,"rating":5,"comment":"Great value."}'
+```
+
+`GET /reviews/product/{productId}` returns `product_id`, `total_reviews`, `average_rating`, and a `reviews` array. The database enforces one review per user and product.
+
+### Order Service API
+
+Direct base URL: `http://localhost:3003`
+
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/health` | Order Service health check. |
+| `GET` | `/up` | Laravel framework health endpoint. |
+| `POST` | `/orders` | Create an order from the user's current cart. |
+| `GET` | `/orders/{id}` | Retrieve order details. |
+| `GET` | `/orders/user/{userId}` | List orders for a user. |
+| `PATCH` | `/orders/{id}/pay` | Change an order from `PENDING` to `PAID`. |
+
+Supported order statuses are `PENDING` and `PAID`. Filter a user's order list with the optional `status` query parameter.
+
+The following end-to-end example uses the sample product with ID `1`, inserted when the Product database is first initialized. Add an item before checking out:
+
+```bash
+curl -i -X POST http://localhost:8080/carts \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"user_id":10002,"product_id":1,"quantity":1}'
+```
+
+Create an order from that cart:
+
+```bash
+curl -i -X POST http://localhost:8080/orders \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
   -d '{"user_id":10002}'
 ```
 
-**Mengambil detail pesanan**
+Read the order, filter the user's orders, or mark it paid:
 
 ```bash
-curl -i http://localhost:3003/orders/1
-```
-
-**Mengambil daftar pesanan pengguna**
-
-```bash
-curl -i http://localhost:3003/orders/user/10002
-```
-
-**Mengambil daftar pesanan berdasarkan status**
-
-```bash
-curl -i "http://localhost:3003/orders/user/10002?status=PENDING"
-```
-
-**Memproses pembayaran**
-
-```bash
-curl -i -X PATCH http://localhost:3003/orders/1/pay \
+# Replace 1 with the order ID returned by the checkout request.
+curl -i http://localhost:8080/orders/1
+curl -i "http://localhost:8080/orders/user/10002?status=PENDING"
+curl -i -X PATCH http://localhost:8080/orders/1/pay \
   -H "Accept: application/json"
 ```
 
-Pembayaran hanya mengubah status pesanan dari `PENDING` menjadi `PAID`. Integrasi pembayaran nyata tidak termasuk dalam cakupan proyek.
+The payment endpoint only changes the order status; payment-provider integration is out of scope.
 
-## Validasi dan Penanganan Error
+#### Order responses and errors
 
-Order Service menggunakan HTTP status code berikut:
+| HTTP status | Meaning |
+|---:|---|
+| `200` | Request succeeded. |
+| `201` | Order created. |
+| `404` | Order or requested resource not found. |
+| `409` | Business conflict, such as an empty cart, unavailable product, insufficient stock, or invalid status transition. |
+| `422` | Request validation failed, including a missing `user_id` or invalid status filter. |
+| `503` | Cart Service or Product Service is unavailable. |
+| `500` | Unexpected internal error. |
 
-| HTTP Status | Kondisi |
-|---|---|
-| 200 | Request berhasil |
-| 201 | Order berhasil dibuat |
-| 404 | Order atau resource tidak ditemukan |
-| 409 | Cart kosong, produk tidak tersedia, stok tidak cukup, atau konflik status |
-| 422 | Validasi request gagal |
-| 503 | Cart Service atau Product Service tidak tersedia |
-| 500 | Kesalahan internal yang tidak terduga |
-
-### Contoh Skenario Error
-
-**1. Request tanpa user_id**
+For example, an empty body is rejected because `user_id` is required:
 
 ```bash
-curl -i -X POST http://localhost:3003/orders \
-  -H "Accept: application/json" \
+curl -i -X POST http://localhost:8080/orders \
   -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
   -d '{}'
 ```
 
-Hasil yang diharapkan: `422 Unprocessable Content`.
+An empty cart or insufficient product stock causes `409 Conflict`. If a dependency cannot be reached during checkout, Order Service returns `503 Service Unavailable` and logs the dependency failure.
 
-**2. Mengambil order yang tidak tersedia**
+## Checkout Workflow
 
-```bash
-curl -i http://localhost:3003/orders/999999
-```
+1. The client submits `POST /orders` with a `user_id`.
+2. Order Service retrieves the user's cart from Cart Service.
+3. It requests product details from Product Service and validates each product and its available stock.
+4. It calculates line subtotals and the order total.
+5. It stores the order and order items in a database transaction. Product names and unit prices are captured as snapshots.
+6. After the order is committed, Order Service asks Cart Service to clear the user's cart.
 
-Hasil yang diharapkan: `404 Not Found`.
+If checkout fails before the order transaction commits, the database transaction is rolled back. If clearing the cart fails after the order is saved, the order is retained and the failure is logged.
 
-**3. Filter status tidak valid**
+## Data Model and Persistence
 
-```bash
-curl -i "http://localhost:3003/orders/user/10002?status=INVALID" \
-  -H "Accept: application/json"
-```
+Each service uses its own database and named Compose volume:
 
-Hasil yang diharapkan: `422 Unprocessable Content`.
+| Service | Database | Compose volume |
+|---|---|---|
+| Product Service | MySQL (`product-db`) | `product-db-data` |
+| Cart Service | PostgreSQL (`cartdb`) | `cart-db-data` |
+| Review Service | MongoDB (`reviewdb`) | `review-db-data` |
+| Order Service | MySQL (`orderdb`) | `order-db-data` |
 
-**4. Cart kosong**
+The main Order Service tables are:
 
-Checkout menggunakan user yang belum memiliki item cart.
+- **`orders`**: `id`, `user_id`, `status`, `total_amount`, `created_at`, `updated_at`
+- **`order_items`**: `id`, `order_id`, `product_id`, `product_name`, `unit_price`, `quantity`, `subtotal`
 
-```bash
-curl -i -X POST http://localhost:3003/orders \
-  -H "Accept: application/json" \
-  -H "Content-Type: application/json" \
-  -d '{"user_id":10003}'
-```
+Order items store product name and price snapshots so historical order details remain consistent if catalog data changes later. The order and its items are written within a database transaction. Services do not read or write another service's database directly.
 
-Hasil yang diharapkan: `409 Conflict`.
+## Testing
 
-**5. Stok tidak mencukupi**
-
-Masukkan jumlah produk ke cart melebihi stok yang tersedia, kemudian lakukan checkout.
-
-Hasil yang diharapkan: `409 Conflict`.
-
-**6. Dependency service tidak tersedia**
-
-Jika Cart Service atau Product Service tidak dapat diakses ketika checkout, Order Service mengembalikan:
-
-```text
-503 Service Unavailable
-```
-
-Detail kegagalan dicatat melalui logging Order Service.
-
-## Integrasi Antarservice
-
-Order Service menggunakan konfigurasi URL berikut:
-
-| Environment Variable | Nilai pada Docker Compose |
-|---|---|
-| `CART_SERVICE_URL` | `http://cart-service:3001` |
-| `PRODUCT_SERVICE_URL` | `http://product-service:3000` |
-
-Cart Service digunakan untuk:
-
-- Mengambil item cart berdasarkan user ID.
-- Mengosongkan cart setelah order berhasil disimpan.
-
-Product Service digunakan untuk:
-
-- Mengambil detail produk.
-- Memeriksa keberadaan produk.
-- Mengambil nama, harga, dan stok produk.
-
-Semua komunikasi dilakukan melalui HTTP API dan tidak mengakses database service lain secara langsung.
-
-## Database dan Penyimpanan Data
-
-Order Service menggunakan MySQL dengan database `orderdb`.
-
-Tabel utama:
-
-**orders**
-
-- `id`
-- `user_id`
-- `status`
-- `total_amount`
-- `created_at`
-- `updated_at`
-
-**order_items**
-
-- `id`
-- `order_id`
-- `product_id`
-- `product_name`
-- `unit_price`
-- `quantity`
-- `subtotal`
-
-Nama dan harga produk disimpan sebagai snapshot pada item order. Dengan demikian, informasi pesanan tetap mencerminkan data ketika order dibuat, meskipun informasi produk berubah kemudian.
-
-Penyimpanan order dan item order menggunakan transaksi database agar data pesanan konsisten.
-
-Setiap service memiliki volume database masing-masing pada konfigurasi Docker Compose. Pertahankan volume tersebut ketika melakukan restart atau pembaruan layanan.
-
-## Konfigurasi Environment
-
-Order Service menyediakan template konfigurasi di:
-
-```text
-order-service/.env.example
-```
-
-Cart Service menyediakan template konfigurasi di:
-
-```text
-cart-service/.env.example
-```
-
-Product Service dan Review Service juga memiliki template konfigurasi masing-masing.
-
-Variabel penting untuk Order Service:
-
-| Variabel | Keterangan |
-|---|---|
-| `APP_ENV` | Lingkungan aplikasi |
-| `APP_DEBUG` | Mengatur detail debug |
-| `APP_KEY` | Application key Laravel |
-| `LOG_CHANNEL` | Tujuan logging |
-| `DB_CONNECTION` | Driver database |
-| `DB_HOST` | Host database |
-| `DB_PORT` | Port database |
-| `DB_DATABASE` | Nama database |
-| `DB_USERNAME` | Username database |
-| `DB_PASSWORD` | Password database |
-| `CART_SERVICE_URL` | URL Cart Service |
-| `PRODUCT_SERVICE_URL` | URL Product Service |
-
-Pada konfigurasi root Docker Compose, Cart Service menerima `CART_APP_KEY` dari file `.env` di direktori utama repository.
-
-Jangan commit file `.env`, password, API key, application key, atau kredensial rahasia. Nonaktifkan debug pada deployment production.
-
-## Pengujian
-
-Pengujian otomatis Order Service menggunakan PHPUnit dan Laravel testing.
-
-Untuk menjalankan pengujian secara lokal, masuk ke direktori Order Service:
+Run Order Service's PHPUnit suite locally from its directory. Install development dependencies first; the production Docker image intentionally omits them:
 
 ```bash
 cd order-service
@@ -390,60 +418,33 @@ composer install
 php artisan test
 ```
 
-Pengujian juga dapat dijalankan dari root repository jika PHP dan Composer tersedia:
+The Product Service also defines a Node.js test script:
 
 ```bash
-php artisan test
+cd product-service
+npm install
+npm test
 ```
 
-Image Docker menggunakan instalasi production tanpa development dependencies. Karena itu, PHPUnit tidak tersedia secara default di container Order Service.
+For manual API checks, use `curl`, Postman, or the [Insomnia collection](insomnia/Order-Service-Insomnia.json). Additional Docker verification notes are available in [docs/DOCKER-VERIFICATION.md](docs/DOCKER-VERIFICATION.md).
 
-Pengujian manual API dapat dilakukan menggunakan `curl`, Postman, atau Insomnia.
+## Design Decisions and Limitations
 
-## Keputusan Desain dan Batasan
+- Each microservice owns its data store; all inter-service communication uses HTTP APIs.
+- Order Service separates HTTP handling from checkout business logic and uses service clients for Cart and Product dependencies.
+- Checkout persists the order and line items transactionally and records product name and price snapshots.
+- Cart clearing happens after the order is persisted. A failure to clear the cart is logged; it does not roll back an already committed order.
+- There is no message broker or distributed transaction mechanism.
+- Authentication and authorization are not implemented.
+- Payment is simulated by changing the order status; no real payment integration is included.
+- Product stock is validated during checkout but is not decremented.
+- Order cancellation is not implemented.
+- Compose credentials and debug settings are for local development only and must not be used as production configuration.
 
-- Setiap microservice memiliki database sendiri.
-- Komunikasi antarlayanan dilakukan melalui HTTP API.
-- Order Service menggunakan lapisan client untuk komunikasi dengan Cart Service dan Product Service.
-- Controller bertanggung jawab menangani HTTP request dan response.
-- Business logic checkout ditempatkan pada service layer.
-- Data nama dan harga produk disimpan sebagai snapshot item order.
-- Checkout menggunakan transaksi database agar penyimpanan order dan item order konsisten.
-- Kegagalan komunikasi dengan service dependency ditangani sebagai kegagalan dependency.
-- Cart dikosongkan setelah order berhasil disimpan.
-- Jika pengosongan cart gagal setelah order tersimpan, order tetap dipertahankan dan kegagalan dicatat melalui log.
+## Further Documentation
 
-Batasan proyek:
-
-- Tidak mencakup autentikasi.
-- Tidak mencakup pembayaran nyata.
-- Tidak melakukan pengurangan stok produk.
-- Tidak mencakup pembatalan pesanan.
-- Tidak menggunakan message broker.
-
-## Video Demo UTS
-
-Tautan video demo:
-
-**[ISI DENGAN TAUTAN VIDEO YANG SUDAH DIUNGGAH]**
-
-Timestamp demo:
-
-- 00:00 — Pembukaan dan pengenalan proyek.
-- [MM:SS] — Arsitektur microservices.
-- [MM:SS] — Menjalankan project menggunakan Docker Compose dari fresh clone.
-- [MM:SS] — Health check dan endpoint Order Service.
-- [MM:SS] — Checkout berhasil.
-- [MM:SS] — Validasi request tanpa user_id.
-- [MM:SS] — Cart kosong.
-- [MM:SS] — Stok tidak mencukupi.
-- [MM:SS] — Product Service tidak tersedia dan log Order Service.
-- [MM:SS] — Snapshot harga produk.
-- [MM:SS] — Pembayaran dan penanganan error.
-- [MM:SS] — Penutup.
-
-## Repository
-
-GitHub:
-
-https://github.com/satzcd/enterprise001
+- [Docker verification guide](docs/DOCKER-VERIFICATION.md)
+- [Order Service documentation](order-service/README.md)
+- [Cart Service documentation](cart-service/README.md)
+- [Insomnia Order Service collection](insomnia/Order-Service-Insomnia.json)
+- [Project repository](https://github.com/satzcd/enterprise001)
