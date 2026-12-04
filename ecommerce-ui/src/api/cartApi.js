@@ -1,8 +1,17 @@
-import { request } from "./http";
+import { ApiError, request } from "./http";
 
 const BASE_URL = import.meta.env.VITE_GATEWAY_URL || import.meta.env.VITE_CART_URL || "http://localhost:8080";
 
-export const getCart = (userId) => request(BASE_URL, `/carts/${userId}`);
+export async function getCart(userId) {
+  const response = await request(BASE_URL, `/carts/${userId}`);
+  const items = Array.isArray(response) ? response : response?.data?.items;
+
+  if (!Array.isArray(items)) {
+    throw new ApiError("Format respons keranjang tidak valid", { status: 502 });
+  }
+
+  return items;
+}
 
 export const addToCart = (userId, productId, quantity) =>
   request(BASE_URL, "/carts", {

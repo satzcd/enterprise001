@@ -1,41 +1,50 @@
-import { useState } from "react";
-import { Route, Routes } from "react-router-dom";
-import Navbar from "./components/Navbar";
-import CartPage from "./pages/CartPage";
-import OrderDetailPage from "./pages/OrderDetailPage";
-import OrderHistoryPage from "./pages/OrderHistoryPage";
-import ProductDetailPage from "./pages/ProductDetailPage";
-import ProductListPage from "./pages/ProductListPage";
-export default function App() {
-  const [userId, setUserId] = useState(
-    () => Number(localStorage.getItem("userId")) || 1,
-  );
-  function changeUser(value) {
-    setUserId(value);
-    localStorage.setItem("userId", String(value));
-  }
+// src/App.jsx
+// Kerangka aplikasi: navigasi dan peta halaman (routes).
+import { Route, Routes } from 'react-router-dom'
+import AuthProvider from './auth/AuthProvider'
+import { useAuth } from './auth/AuthContext'
+import Navbar from './components/Navbar'
+import RequireAuth from './components/RequireAuth'
+import CartPage from './pages/CartPage'
+import LoginPage from './pages/LoginPage'
+import ProductDetailPage from './pages/ProductDetailPage'
+import ProductListPage from './pages/ProductListPage'
+
+function AppContent() {
+  const { notice } = useAuth()
+
   return (
     <>
-      <Navbar userId={userId} onUserChange={changeUser} />
+      <Navbar />
       <main className="container">
+        {notice && (
+          <p className={`alert alert-${notice.type}`} role="status">
+            {notice.message}
+          </p>
+        )}
         <Routes>
           <Route path="/" element={<ProductListPage />} />
+          <Route path="/products/:id" element={<ProductDetailPage />} />
+          <Route path="/login" element={<LoginPage />} />
           <Route
-            path="/products/:id"
-            element={<ProductDetailPage userId={userId} />}
+            path="/cart"
+            element={
+              <RequireAuth>
+                <CartPage />
+              </RequireAuth>
+            }
           />
-          <Route path="/cart" element={<CartPage userId={userId} />} />
-          <Route
-            path="/orders"
-            element={<OrderHistoryPage userId={userId} />}
-          />
-          <Route path="/orders/:id" element={<OrderDetailPage />} />
           <Route path="*" element={<p>Halaman tidak ditemukan.</p>} />
         </Routes>
       </main>
-      <footer className="site-footer">
-        © {new Date().getFullYear()} GADGETKU · Teknologi untuk keseharian.
-      </footer>
     </>
-  );
+  )
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <AppContent />
+    </AuthProvider>
+  )
 }

@@ -4,10 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\ProductNotFoundException;
 use App\Exceptions\CartItemNotFoundException;
+use App\Exceptions\CartItemForbiddenException;
 use App\Http\Requests\AddCartItemRequest;
 use App\Http\Requests\UpdateCartItemRequest;
 use App\Services\CartService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class CartController extends Controller
 {
@@ -18,8 +20,17 @@ class CartController extends Controller
 
     public function index($userId): JsonResponse
     {
+        $items = $this->cartService->getCart($userId);
+
         return response()->json(
-            $this->cartService->getCart($userId)
+            [
+                'message' => 'Berhasil mengambil keranjang',
+                'data' => [
+                    'user_id' => (int) $userId,
+                    'items' => $items,
+                    'total_quantity' => $items->sum('quantity'),
+                ],
+            ]
         );
     }
 
@@ -50,7 +61,9 @@ class CartController extends Controller
         try {
             $item = $this->cartService->updateQuantity(
                 $id,
-                $request->quantity
+                $request->quantity,
+                $request->header('X-User-Id'),
+                $request->header('X-User-Role')
             );
 
             return response()->json($item);
@@ -58,13 +71,21 @@ class CartController extends Controller
             return response()->json([
                 'message' => $e->getMessage(),
             ], 404);
+        } catch (CartItemForbiddenException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+            ], 403);
         }
     }
 
-    public function destroy($id): JsonResponse
+    public function destroy(Request $request, $id): JsonResponse
     {
         try {
-            $this->cartService->removeItem($id);
+            $this->cartService->removeItem(
+                $id,
+                $request->header('X-User-Id'),
+                $request->header('X-User-Role')
+            );
 
             return response()->json([
                 'message' => 'Cart item removed',
@@ -73,6 +94,10 @@ class CartController extends Controller
             return response()->json([
                 'message' => $e->getMessage(),
             ], 404);
+        } catch (CartItemForbiddenException $e) {
+            return response()->json([
+                'message' => $e->getMessage(),
+            ], 403);
         }
     }
 

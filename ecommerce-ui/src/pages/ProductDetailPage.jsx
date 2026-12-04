@@ -1,32 +1,63 @@
 import { useCallback, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getProductDetail } from "../api/aggregate";
 import { addToCart } from "../api/cartApi";
+import { deleteProduct } from "../api/productApi";
+import { useAuth } from "../auth/AuthContext";
 import AsyncView from "../components/AsyncView";
 import ProductImage from "../components/ProductImage";
 import ReviewForm from "../components/ReviewForm";
 import StarRating from "../components/StarRating";
 import { useAsync } from "../hooks/useAsync";
 import { describeError, formatRupiah } from "../utils/format";
-export default function ProductDetailPage({ userId }) {
+
+export default function ProductDetailPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+
   const loadProduct = useCallback(() => getProductDetail(id), [id]);
-  const { loading, data, error, reload } = useAsync(
-    loadProduct,
-    [id],
-  );
+  const { loading, data, error, reload } = useAsync(loadProduct, [id]);
 
   const [quantity, setQuantity] = useState("1");
   const [cartMessage, setCartMessage] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState(null);
+
+  function handleReviewCreated() {
+    setReviewMessage("Review berhasil ditambahkan.");
+    reload();
+  }
+
   async function handleAddToCart() {
+    // Belum login: arahkan ke halaman login, lalu kembali ke produk ini.
+    if (!user) {
+      navigate("/login", { state: { from: location.pathname } });
+      return;
+    }
+
     const amount = Math.max(1, Number(quantity) || 1);
     try {
-      await addToCart(userId, Number(id), amount);
+      await addToCart(user.id, Number(id), amount);
       setCartMessage({ type: "success", text: "Produk masuk ke keranjang." });
     } catch (err) {
       setCartMessage({ type: "error", text: describeError(err) });
     }
   }
+
+  async function handleDelete() {
+    setDeleting(true);
+    try {
+      await deleteProduct(id);
+      navigate("/");
+    } catch (err) {
+      setCartMessage({ type: "error", text: describeError(err) });
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <section>
       <div className="breadcrumbs">
@@ -34,6 +65,11 @@ export default function ProductDetailPage({ userId }) {
         <span aria-hidden="true">/</span>
         <span>Detail produk</span>
       </div>
+      {reviewMessage && (
+        <p className="alert alert-success" role="status">
+          {reviewMessage}
+        </p>
+      )}
       <AsyncView loading={loading} error={error} onRetry={reload}>
         {data && (
           <>
@@ -80,12 +116,22 @@ export default function ProductDetailPage({ userId }) {
                   <button
                     type="button"
                     onClick={handleAddToCart}
-                    disabled={data.product.stock < 1}
+                    disabled={data.product.stock < 1 || deleting}
                   >
                     {data.product.stock > 0
                       ? "Tambahkan ke keranjang"
                       : "Stok habis"}
                   </button>
+                  {user?.role === "admin" && (
+                    <button
+                      type="button"
+                      className="danger"
+                      onClick={handleDelete}
+                      disabled={deleting}
+                    >
+                      {deleting ? "Menghapus..." : "Hapus produk"}
+                    </button>
+                  )}
                 </div>
                 {cartMessage && (
                   <p className={`alert alert-${cartMessage.type}`}>
@@ -125,8 +171,9 @@ export default function ProductDetailPage({ userId }) {
               )}
               <ReviewForm
                 productId={Number(id)}
-                userId={userId}
-                onCreated={reload}
+                userId={user?.id}
+                onSubmitStart={() => setReviewMessage(null)}
+                onCreated={handleReviewCreated}
               />
             </section>
           </>

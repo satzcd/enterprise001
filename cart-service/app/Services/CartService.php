@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Exceptions\ProductNotFoundException;
 use App\Exceptions\CartItemNotFoundException;
+use App\Exceptions\CartItemForbiddenException;
 use App\Models\CartItem;
 
 class CartService
@@ -38,13 +39,15 @@ class CartService
         return $item;
     }
 
-    public function updateQuantity($id, $quantity)
+    public function updateQuantity($id, $quantity, ?string $userId, ?string $userRole)
     {
         $item = CartItem::find($id);
 
         if (!$item) {
             throw new CartItemNotFoundException('Cart item not found');
         }
+
+        $this->ensureCanManageItem($item, $userId, $userRole);
 
         $item->quantity = $quantity;
         $item->save();
@@ -52,7 +55,7 @@ class CartService
         return $item;
     }
 
-    public function removeItem($id)
+    public function removeItem($id, ?string $userId, ?string $userRole)
     {
         $item = CartItem::find($id);
 
@@ -60,11 +63,31 @@ class CartService
             throw new CartItemNotFoundException('Cart item not found');
         }
 
+        $this->ensureCanManageItem($item, $userId, $userRole);
+
         $item->delete();
     }
 
     public function clearCart($userId)
     {
         CartItem::forUser($userId)->delete();
+    }
+
+    private function ensureCanManageItem(
+        CartItem $item,
+        ?string $userId,
+        ?string $userRole
+    ): void {
+        if ($userRole === 'admin') {
+            return;
+        }
+
+        if (
+            $userId === null ||
+            !ctype_digit($userId) ||
+            (int) $item->user_id !== (int) $userId
+        ) {
+            throw new CartItemForbiddenException('Item ini bukan milikmu');
+        }
     }
 }

@@ -8,6 +8,8 @@ services:
       - "${GATEWAY_PORT:-8080}:8080"
     environment:
       PORT: 8080
+      JWT_SECRET: ${JWT_SECRET:-local-development-gateway-secret}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
       PRODUCT_URL: http://product-service:3000
       CART_URL: http://cart-service:3001
       REVIEW_URL: http://review-service:3002
@@ -26,8 +28,6 @@ services:
     build:
       context: ./product-service
       dockerfile: Dockerfile
-    ports:
-      - "3000:3000"
     environment:
       DB_HOST: product-db
       DB_USER: appuser
@@ -68,8 +68,6 @@ services:
     build:
       context: ./cart-service
       dockerfile: Dockerfile
-    ports:
-      - "3001:3001"
     environment:
       DB_CONNECTION: pgsql
       DB_HOST: cart-db
@@ -89,8 +87,6 @@ services:
       POSTGRES_DB: cartdb
       POSTGRES_USER: appuser
       POSTGRES_PASSWORD: apppassword
-    ports:
-      - "5432:5432"
     volumes:
       - cart-db-data:/var/lib/postgresql/data
     healthcheck:
@@ -103,8 +99,6 @@ services:
     build:
       context: ./review-service
       dockerfile: Dockerfile
-    ports:
-      - "3002:3002"
     environment:
       PORT: 3002
       MONGO_URI: mongodb://appuser:apppassword@review-db:27017/reviewdb?authSource=admin
@@ -148,8 +142,6 @@ services:
     build:
       context: ./order-service
       dockerfile: Dockerfile
-    ports:
-      - "3003:3003"
     environment:
       APP_ENV: local
       APP_DEBUG: "true"

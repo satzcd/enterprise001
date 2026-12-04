@@ -17,7 +17,9 @@
   --white: #fff;
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
@@ -66,6 +68,17 @@ button:hover:not(:disabled) {
 button:disabled {
   opacity: 0.48;
   cursor: not-allowed;
+}
+
+button.danger {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: var(--white);
+}
+
+button.danger:hover:not(:disabled) {
+  border-color: #991b1b;
+  background: #991b1b;
 }
 
 :focus-visible {
@@ -182,6 +195,12 @@ button:disabled {
   gap: 0.5rem;
   color: var(--muted);
   font-size: 0.73rem;
+}
+
+.navbar .user {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
 }
 
 .user select,
@@ -680,6 +699,12 @@ button:disabled {
   color: #31593a;
 }
 
+.alert-info {
+  border-color: #c7d2fe;
+  background: #e0e7ff;
+  color: #3730a3;
+}
+
 .reviews-section {
   max-width: 760px;
   margin: 5rem auto 0;
@@ -730,9 +755,16 @@ button:disabled {
   font-size: 0.79rem;
 }
 
+.form input,
 .form select,
 .form textarea {
   width: 100%;
+}
+
+.form input {
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
 }
 
 .form textarea {

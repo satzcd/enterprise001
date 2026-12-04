@@ -3,16 +3,22 @@ import { Link, useNavigate } from "react-router-dom";
 import { getCartDetail } from "../api/aggregate";
 import { clearCart, removeCartItem, updateCartItem } from "../api/cartApi";
 import { createOrder } from "../api/orderApi";
+import { useAuth } from "../auth/AuthContext";
 import AsyncView from "../components/AsyncView";
 import { useAsync } from "../hooks/useAsync";
 import { describeError, formatRupiah } from "../utils/format";
-export default function CartPage({ userId }) {
+
+export default function CartPage() {
+  const { user } = useAuth();
+  const userId = user?.id;
   const navigate = useNavigate();
-  const loadCart = useCallback(() => getCartDetail(userId), [userId]);
-  const { loading, data, error, reload } = useAsync(
-    loadCart,
-    [userId],
-  );
+
+  const loadCart = useCallback(() => {
+    if (!userId) return Promise.resolve(null);
+    return getCartDetail(userId);
+  }, [userId]);
+
+  const { loading, data, error, reload } = useAsync(loadCart, [userId]);
   const [actionError, setActionError] = useState(null);
   const [checkingOut, setCheckingOut] = useState(false);
 
@@ -27,6 +33,7 @@ export default function CartPage({ userId }) {
   }
 
   async function handleCheckout() {
+    if (!userId) return;
     setActionError(null);
     setCheckingOut(true);
     try {
@@ -38,6 +45,7 @@ export default function CartPage({ userId }) {
       setCheckingOut(false);
     }
   }
+
   return (
     <section className="cart-page">
       <p className="eyebrow">Pilihanmu, terkumpul di sini</p>
