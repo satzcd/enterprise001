@@ -8,18 +8,18 @@ import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 
 const PRODUCTS = [
-  { id: 1, name: 'Kopi Arabika 250g', description: 'Kopi sangrai medium', price: '45000.00', stock: 30 },
-  { id: 2, name: 'Teh Hijau 100g', description: 'Daun teh pilihan', price: '25000.00', stock: 12 },
-  { id: 3, name: 'Gula Aren 500g', description: 'Gula aren cetak', price: '18000.00', stock: 50 },
+  { id: 1, name: 'Earbud Bluetooth TWS', description: 'Earbud nirkabel dengan casing pengisi daya', price: '299000.00', stock: 30 },
+  { id: 2, name: 'Power Bank 10000 mAh', description: 'Pengisian cepat dengan port USB-C', price: '199000.00', stock: 12 },
+  { id: 3, name: 'Mouse Wireless Ergonomis', description: 'Mouse nirkabel nyaman untuk penggunaan sehari-hari', price: '149000.00', stock: 50 },
 ];
 
 const REVIEWS = {
   1: [
-    { id: 'r1', product_id: 1, user_id: 1, rating: 5, comment: 'Wangi dan segar', created_at: '2026-11-01T08:00:00Z' },
-    { id: 'r2', product_id: 1, user_id: 2, rating: 4, comment: 'Enak', created_at: '2026-11-02T08:00:00Z' },
+    { id: 'r1', product_id: 1, user_id: 1, rating: 5, comment: 'Suara jernih dan nyaman dipakai', created_at: '2026-11-01T08:00:00Z' },
+    { id: 'r2', product_id: 1, user_id: 2, rating: 4, comment: 'Baterai cukup awet', created_at: '2026-11-02T08:00:00Z' },
   ],
   2: [
-    { id: 'r3', product_id: 2, user_id: 2, rating: 5, comment: '', created_at: '2026-11-03T08:00:00Z' },
+    { id: 'r3', product_id: 2, user_id: 2, rating: 5, comment: 'Pengisian cepat dan praktis dibawa', created_at: '2026-11-03T08:00:00Z' },
   ],
   3: [],
 };

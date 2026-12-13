@@ -123,7 +123,7 @@ describe('gateway process', () => {
   it('proxies a public product request to the stub', () => withGateway(async (api) => {
     const response = await api.get('/products/1')
     assert.equal(response.status, 200)
-    assert.equal(response.body.data.name, 'Kopi Arabika 250g')
+    assert.equal(response.body.data.name, 'Earbud Bluetooth TWS')
   }))
 
   it('preserves query strings when proxying', () => withGateway(async (api) => {
