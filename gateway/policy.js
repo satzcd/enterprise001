@@ -9,11 +9,10 @@ const ALL = [...READ, ...WRITE]
 // access: 'public' = siapa saja, 'login' = harus login, 'admin' = harus admin
 // ownerInPath / ownerInBody = user_id di request harus sama dengan user yang login
 const rules = [
-  { methods: READ, path: /^\/catalog$/, access: 'public' },
-
   // Siapa saja boleh membaca katalog dan review
   { methods: READ, path: /^\/products(\/\d+)?$/, access: 'public' },
   { methods: READ, path: /^\/reviews\/product\/\d+$/, access: 'public' },
+  { methods: READ, path: /^\/catalog$/, access: 'public' },
 
   // Mengubah produk khusus admin
   { methods: WRITE, path: /^\/products(\/\d+)?$/, access: 'admin' },
@@ -28,6 +27,9 @@ const rules = [
   // Harus login saja. Pemilik datanya hanya bisa diperiksa oleh service.
   { methods: ALL, path: /^\/carts\/items\/\d+$/, access: 'login' },
   { methods: ALL, path: /^\/orders\/\d+(\/pay)?$/, access: 'login' },
+
+  // Keadaan circuit breaker khusus admin
+  { methods: READ, path: /^\/health\/circuits$/, access: 'admin' },
 ]
 
 // Membaca body JSON, hanya untuk request yang memang perlu diperiksa isinya.

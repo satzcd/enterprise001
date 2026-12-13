@@ -2,5 +2,7 @@
   "dependencies": {
     "express-rate-limit": "^8.7.5",
     "react-router-dom": "^7.18.4"
-  }
+  },
+
+  "scripts": {}
 }

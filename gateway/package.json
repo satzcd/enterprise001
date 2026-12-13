@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node --env-file-if-exists=.env index.js",
-    "test": "node --check index.js && node --check auth.js && node --check policy.js && node --check users.js"
+    "test": "node --test \"test/*.test.js\"",
+    "stubs": "node tools/stubs.js"
   },
   "keywords": [],
   "author": "",

@@ -3,15 +3,14 @@ import { getCart } from "./cartApi";
 import { getProduct } from "./productApi";
 import { getProductReviews } from "./reviewApi";
 
-const BASE_URL =
-  import.meta.env.VITE_GATEWAY_URL ||
-  import.meta.env.VITE_PRODUCT_URL ||
-  "http://localhost:8080";
+const PRODUCT_URL = import.meta.env.VITE_PRODUCT_URL;
 
 // Daftar produk beserta ringkasan rating.
+// Penggabungannya dikerjakan gateway lewat /catalog, jadi browser cukup 1 panggilan.
+// meta.stale: daftar produk berasal dari cadangan. meta.degraded: service yang sedang bermasalah.
 export async function getProductsWithRating() {
-  const result = await request(BASE_URL, "/catalog");
-  return result.data;
+  const { data, meta } = await request(PRODUCT_URL, "/catalog");
+  return { products: data, meta };
 }
 
 // Detail produk beserta ulasannya.

@@ -8,7 +8,8 @@ export default function ProductListPage() {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState("featured");
   const products = useMemo(() => {
-    const filtered = (data || []).filter((product) =>
+    const catalogProducts = data?.products ?? [];
+    const filtered = catalogProducts.filter((product) =>
       product.name.toLowerCase().includes(query.trim().toLowerCase()),
     );
 
@@ -75,7 +76,7 @@ export default function ProductListPage() {
           </div>
           {data && (
             <p className="results-count">
-              {products.length} dari {data.length} produk
+              {products.length} dari {data.products.length} produk
             </p>
           )}
         </div>
@@ -83,6 +84,12 @@ export default function ProductListPage() {
         <AsyncView loading={loading} error={error} onRetry={reload}>
           {data && (
             <>
+              {data.meta?.stale && (
+                <p className="alert alert-info">
+                  Daftar produk ditampilkan dari data terakhir yang tersimpan.
+                  Stok dan harga mungkin belum yang terbaru.
+                </p>
+              )}
               <div className="toolbar">
                 <label className="search-wrap">
                   <svg
