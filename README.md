@@ -26,6 +26,7 @@ An educational e-commerce project demonstrating service boundaries, HTTP-based s
 - [Prerequisites](#prerequisites)
 - [Quick Start](#quick-start)
 - [Configuration](#configuration)
+- [Troubleshooting a fresh clone](#troubleshooting-a-fresh-clone)
 - [API Reference](#api-reference)
   - [Gateway](#gateway)
   - [Product Service](#product-service-api)
@@ -77,6 +78,7 @@ Solid arrows represent the browser/API path and service-owned persistence. Dashe
 | Order Service | Laravel, PHP | MySQL | 3003 |
 
 The UI is not a Docker Compose service; run it separately as described in [Quick Start](#quick-start).
+The Gateway is published on port `8080`; backend services are published on `localhost:3200`–`localhost:3203` for local health monitoring and diagnostics. Service-to-service traffic still uses the internal Compose ports listed above.
 
 ## Services and Responsibilities
 
@@ -108,13 +110,15 @@ enterprise001/
 ## Prerequisites
 
 - Git
-- Docker Engine with the Docker Compose plugin
-- Node.js and npm, only if you want to run the web UI outside Docker
+- Docker Desktop (Windows/macOS) or Docker Engine and the Docker Compose plugin (Linux)
+- Node.js 22.12+ and npm, only if you want to run the web UI outside Docker
 - PHP 8.3+ and Composer, only if you want to run Order Service tests locally
 
-Ensure Docker is running before using Compose. Compose builds and runs the Gateway, four backend services, and four databases.
+No PHP, Composer, Python, or database installation is needed for the default Docker setup. Ensure Docker is running before using Compose. Docker builds and runs the Gateway, four backend services, and four databases from the checked-in dependency lockfiles. The root and service `.env` files are optional for this default setup; Compose supplies the local development settings.
 
 ## Quick Start
+
+The following steps work on Windows, macOS, and Linux. On Windows, run commands in PowerShell; use the PowerShell alternatives shown where shell syntax differs.
 
 ### 1. Clone the repository
 
@@ -129,7 +133,7 @@ cd enterprise001
 docker compose up --build -d
 ```
 
-On a first run, Compose builds the service images, creates the databases, initializes the product database with sample products, and runs the Laravel migrations. The Product Service SQL initialization runs only when its data volume is first created; Laravel migrations run when their service containers start.
+On the first run, Compose builds all service images, creates the databases, initializes the product database with sample products, and runs the Laravel migrations. Product sample data is loaded only when the product database volume is first created; Laravel migrations run when their service containers start. The first build needs an internet connection to download base images and dependencies.
 
 The Gateway is available at `http://localhost:8080`. Check container status and follow logs with:
 
@@ -145,18 +149,20 @@ curl -i http://localhost:8080/health
 curl -i http://localhost:8080/catalog
 ```
 
+You should receive a successful health response and a catalog response. To diagnose a service that is not running, inspect its logs with `docker compose logs <service-name>` (for example, `docker compose logs review-service`).
+
 ### 3. Run the web UI (optional)
 
-In another terminal:
+In another terminal, install the exact versions from the committed npm lockfile and create the local environment file from the provided template:
 
 ```bash
 cd ecommerce-ui
-npm install
-cp .env.example .env
+cp .env.example .env   # PowerShell: Copy-Item .env.example .env
+npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite (typically `http://localhost:5173`). The provided `.env.example` points the UI at `http://localhost:8080`. In PowerShell, use `Copy-Item .env.example .env` instead of `cp`.
+Open the URL printed by Vite (typically `http://localhost:5173`). The template points the UI at the Gateway on `http://localhost:8080`. In PowerShell, run `Set-Location ecommerce-ui` before copying the file.
 
 ### 4. Change the Gateway host port (optional)
 
@@ -212,15 +218,26 @@ Order Service's key settings include `APP_ENV`, `APP_DEBUG`, `APP_KEY`, `LOG_CHA
 
 The Compose file currently uses development credentials and enables Laravel debug mode for Order Service. Do not reuse these credentials or enable debug mode in a production deployment. Keep local `.env` files and real credentials out of version control.
 
+## Troubleshooting a fresh clone
+
+- **Docker command not found or daemon unavailable:** install/start Docker Desktop or Docker Engine with the Compose plugin, then retry `docker compose up --build -d`.
+- **Port 8080 is already in use:** set `GATEWAY_PORT=8081` in the root `.env` file and recreate the Gateway as described above.
+- **A service fails during startup:** run `docker compose ps` and `docker compose logs <service-name>`. Database initialization can take a short time on the first run; wait for its health check before retrying.
+- **You need to discard local database data and reinitialize sample data:** `docker compose down -v` removes all database volumes and is destructive. Only use it when you are certain that the local data can be deleted.
+
 ## API Reference
 
-Routes under `/products`, `/carts`, `/reviews`, and `/orders` can be called through the Gateway at `http://localhost:8080` or directly on the service ports listed below. Service health routes are direct service endpoints; the Gateway's own health endpoint is `GET /health`. Laravel API paths are registered without the conventional `/api` prefix in this project.
+Routes under `/products`, `/carts`, `/reviews`, and `/orders` should be called through the Gateway at `http://localhost:8080`. Service health routes belong to the individual services; the Gateway's own health endpoint is `GET /health`. Laravel API paths are registered without the conventional `/api` prefix in this project.
 
 ### Gateway
 
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/health` | Gateway process health response. Does not check dependency readiness. |
+| `GET` | `/health/stats` | JSON request, latency, route, and upstream statistics; requires an admin bearer token. |
+| `POST` | `/auth/login` | Returns a bearer token after successful login. |
+| `GET` | `/metrics` | Prometheus metrics; requires an admin bearer token. |
+| `GET` | `/health/circuits` | Circuit breaker state; requires an admin bearer token. |
 | `GET` | `/catalog` | Returns products from Product Service with a rating summary from Review Service. |
 | Any supported method | `/products...` | Proxies to Product Service. |
 | Any supported method | `/carts...` | Proxies to Cart Service. |
@@ -236,9 +253,29 @@ curl -i http://localhost:8080/catalog
 
 The catalog response is shaped as `{ "data": [...] }`. Each product includes a `rating` object with `average_rating` and `total_reviews`; the value is `null` when the review summary cannot be loaded. A Product Service connection failure returns `503`, an unsuccessful Product Service response or invalid product payload returns `502`.
 
+The `/metrics` endpoint uses Prometheus text format and reports HTTP request counters and duration histograms, upstream outcomes and retries, circuit breaker state, and gateway uptime. HTTP route labels use normalized paths (for example, `/products/42` is reported as `/products/:id`); unknown routes are grouped under `other`. Monitoring endpoints are excluded from HTTP traffic metrics.
+
+```bash
+TOKEN=$(curl -s -X POST http://localhost:8080/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"<admin-password>"}' | jq -r .data.token)
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/metrics
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/health/stats
+```
+
+The Gateway monitor compares counters and histogram buckets between readings so error-rate and p95 warnings describe the recent interval, not the process lifetime. It requires a local `gateway/.env` file because its npm command loads that file. From the `gateway` directory, create it from the template (`cp .env.example .env`, or `Copy-Item .env.example .env` in PowerShell), then run:
+
+```bash
+npm run monitor
+npm run monitor -- --interval 5000
+npm run monitor -- --once
+```
+
+The default interval is 3 seconds; `--interval` is in milliseconds. `--once` takes two readings, prints the second, and exits with code `0` when there are no warnings or `1` when there are warnings. The monitor loads `gateway/.env`, logs in using `MONITOR_USER` and `MONITOR_PASSWORD` (which must identify an admin account), and checks the same service URLs as the gateway (`PRODUCT_URL`, `CART_URL`, `REVIEW_URL`, and `ORDER_URL`). It checks `/up` for Cart Service and `/health` for the other services. `GATEWAY_URL` can override the gateway address.
+
 ### Product Service API
 
-Direct base URL: `http://localhost:3000`
+Direct base URL: `http://localhost:3200`
 
 | Method | Path | Description |
 |---|---|---|
@@ -258,7 +295,7 @@ curl -i http://localhost:8080/products/1
 
 ### Cart Service API
 
-Direct base URL: `http://localhost:3001`
+Direct base URL: `http://localhost:3201`
 
 | Method | Path | Description |
 |---|---|---|
@@ -290,7 +327,7 @@ curl -i -X PUT http://localhost:8080/carts/items/1 \
 
 ### Review Service API
 
-Direct base URL: `http://localhost:3002`
+Direct base URL: `http://localhost:3202`
 
 | Method | Path | Description |
 |---|---|---|
@@ -313,7 +350,7 @@ curl -i -X POST http://localhost:8080/reviews \
 
 ### Order Service API
 
-Direct base URL: `http://localhost:3003`
+Direct base URL: `http://localhost:3203`
 
 | Method | Path | Description |
 |---|---|---|

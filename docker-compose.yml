@@ -28,6 +28,8 @@ services:
     build:
       context: ./product-service
       dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:3200:3000"
     environment:
       DB_HOST: product-db
       DB_USER: appuser
@@ -68,6 +70,8 @@ services:
     build:
       context: ./cart-service
       dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:3201:3001"
     environment:
       DB_CONNECTION: pgsql
       DB_HOST: cart-db
@@ -99,6 +103,8 @@ services:
     build:
       context: ./review-service
       dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:3202:3002"
     environment:
       PORT: 3002
       MONGO_URI: mongodb://appuser:apppassword@review-db:27017/reviewdb?authSource=admin
@@ -142,6 +148,8 @@ services:
     build:
       context: ./order-service
       dockerfile: Dockerfile
+    ports:
+      - "127.0.0.1:3203:3003"
     environment:
       APP_ENV: local
       APP_DEBUG: "true"

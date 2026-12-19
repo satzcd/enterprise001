@@ -92,3 +92,30 @@ it('treats a second launch as already running when both endpoints match', async 
     await stubs.stop()
   }
 })
+
+it('serves health endpoints for both service stubs', async () => {
+  const productPortProbe = net.createServer()
+  await listen(productPortProbe, 0)
+  const productPort = productPortProbe.address().port
+  await close(productPortProbe)
+
+  const reviewPortProbe = net.createServer()
+  await listen(reviewPortProbe, 0)
+  const reviewPort = reviewPortProbe.address().port
+  await close(reviewPortProbe)
+
+  const stubs = await startStubs({ productPort, reviewPort })
+
+  try {
+    const [product, review] = await Promise.all([
+      fetch(`http://127.0.0.1:${productPort}/health`),
+      fetch(`http://127.0.0.1:${reviewPort}/health`),
+    ])
+    assert.equal(product.status, 200)
+    assert.deepEqual(await product.json(), { status: 'ok', service: 'product-service' })
+    assert.equal(review.status, 200)
+    assert.deepEqual(await review.json(), { status: 'ok', service: 'review-service' })
+  } finally {
+    await stubs.stop()
+  }
+})

@@ -22,6 +22,7 @@ export async function retry(
     capMs,
     budgetMs = Infinity,
     shouldRetry = () => true,
+    onRetry = () => {},
     random = Math.random,
     wait = sleep,
     now = Date.now,
@@ -45,6 +46,7 @@ export async function retry(
       // Sisa anggaran tidak cukup untuk menunggu lalu mencoba lagi: berhenti sekarang.
       if (delay >= deadline - now()) throw error;
 
+      onRetry({ attempt, delayMs: delay, error });
       await wait(delay);
     }
   }
@@ -60,6 +62,7 @@ export function createBreaker({
   failureThreshold = 5,
   resetMs = 10_000,
   isFailure = () => true,
+  onStateChange = () => {},
   now = Date.now,
 }) {
   let state = 'closed';
@@ -69,8 +72,15 @@ export function createBreaker({
 
   const retryAfterMs = () => Math.max(0, openedAt + resetMs - now());
 
+  function changeState(to) {
+    if (state === to) return;
+    const from = state;
+    state = to;
+    onStateChange({ name, from, to });
+  }
+
   function open() {
-    state = 'open';
+    changeState('open');
     openedAt = now();
     probing = false;
   }
@@ -79,7 +89,7 @@ export function createBreaker({
   function tryAcquire() {
     if (state === 'open') {
       if (retryAfterMs() > 0) return false;
-      state = 'half-open';
+      changeState('half-open');
       probing = false;
     }
 
@@ -97,7 +107,7 @@ export function createBreaker({
 
     failures = 0;
     probing = false;
-    state = 'closed';
+    changeState('closed');
   }
 
   function recordFailure() {

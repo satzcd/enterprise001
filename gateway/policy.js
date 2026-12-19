@@ -30,6 +30,8 @@ const rules = [
 
   // Keadaan circuit breaker khusus admin
   { methods: READ, path: /^\/health\/circuits$/, access: 'admin' },
+  { methods: READ, path: /^\/metrics$/, access: 'admin' },
+  { methods: READ, path: /^\/health\/stats$/, access: 'admin' },
 ]
 
 // Membaca body JSON, hanya untuk request yang memang perlu diperiksa isinya.

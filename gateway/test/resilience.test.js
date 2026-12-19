@@ -76,6 +76,26 @@ describe('retry', () => {
     assert.deepEqual(waits, [25, 50])
   })
 
+  it('reports each retry with its attempt, delay, and error', async () => {
+    const retries = []
+    let calls = 0
+    await retry(async () => {
+      if (++calls < 3) throw new Error(`failure ${calls}`)
+      return 'ok'
+    }, {
+      ...base,
+      onRetry: (event) => retries.push(event),
+    })
+    assert.deepEqual(retries.map(({ attempt, delayMs, error }) => ({
+      attempt,
+      delayMs,
+      message: error.message,
+    })), [
+      { attempt: 0, delayMs: 25, message: 'failure 1' },
+      { attempt: 1, delayMs: 50, message: 'failure 2' },
+    ])
+  })
+
   it('honors a longer Retry-After value', async () => {
     const waits = []
     let calls = 0
@@ -157,6 +177,29 @@ describe('retry', () => {
 })
 
 describe('createBreaker', () => {
+  it('reports state transitions with their previous and next states', () => {
+    let clock = 0
+    const transitions = []
+    const breaker = createBreaker({
+      name: 'catalog',
+      failureThreshold: 1,
+      resetMs: 10,
+      now: () => clock,
+      onStateChange: (event) => transitions.push(event),
+    })
+
+    breaker.recordFailure()
+    clock = 10
+    assert.equal(breaker.tryAcquire(), true)
+    breaker.recordSuccess()
+
+    assert.deepEqual(transitions, [
+      { name: 'catalog', from: 'closed', to: 'open' },
+      { name: 'catalog', from: 'open', to: 'half-open' },
+      { name: 'catalog', from: 'half-open', to: 'closed' },
+    ])
+  })
+
   it('stays closed until the failure threshold is reached', () => {
     const breaker = createBreaker({ name: 'catalog', failureThreshold: 2 })
     breaker.recordFailure()

@@ -2,7 +2,7 @@
 // Client untuk login. Alamatnya sama dengan service lain: gateway.
 import { request } from './http'
 
-const BASE_URL = import.meta.env.VITE_PRODUCT_URL
+const BASE_URL = import.meta.env.VITE_GATEWAY_URL || import.meta.env.VITE_PRODUCT_URL || "http://localhost:8080";
 
 // auth: false berarti permintaan ini tidak membawa token, dan 401-nya
 // berarti username atau password salah, bukan sesi berakhir.

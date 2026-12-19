@@ -3,7 +3,7 @@ import { getCart } from "./cartApi";
 import { getProduct } from "./productApi";
 import { getProductReviews } from "./reviewApi";
 
-const PRODUCT_URL = import.meta.env.VITE_PRODUCT_URL;
+const PRODUCT_URL = import.meta.env.VITE_GATEWAY_URL || import.meta.env.VITE_PRODUCT_URL || "http://localhost:8080";
 
 // Daftar produk beserta ringkasan rating.
 // Penggabungannya dikerjakan gateway lewat /catalog, jadi browser cukup 1 panggilan.

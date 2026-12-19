@@ -6,6 +6,7 @@
 
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
+import { createLogger } from '../logger.js';
 
 const PRODUCTS = [
   { id: 1, name: 'Earbud Bluetooth TWS', description: 'Earbud nirkabel dengan casing pengisi daya', price: '299000.00', stock: 30 },
@@ -36,8 +37,30 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+function logged(name, handler, verbose) {
+  if (!verbose) return handler;
+  const log = createLogger({ service: name });
+  return (req, res) => {
+    const started = performance.now();
+    res.on('close', () => {
+      log[req.url === '/health' ? 'debug' : 'info']('request selesai', {
+        requestId: req.headers['x-request-id'],
+        method: req.method,
+        path: req.url,
+        status: res.statusCode,
+        ms: Math.round(performance.now() - started),
+      });
+    });
+    handler(req, res);
+  };
+}
+
 function productService(req, res) {
   const { pathname } = new URL(req.url, 'http://stub');
+
+  if (req.method === 'GET' && pathname === '/health') {
+    return sendJson(res, 200, { status: 'ok', service: 'product-service' });
+  }
 
   if (req.method !== 'GET') {
     return sendJson(res, 405, { message: 'Method tidak didukung stub' });
@@ -62,6 +85,11 @@ function productService(req, res) {
 
 function reviewService(req, res) {
   const { pathname } = new URL(req.url, 'http://stub');
+
+  if (req.method === 'GET' && pathname === '/health') {
+    return sendJson(res, 200, { status: 'ok', service: 'review-service' });
+  }
+
   const found = /^\/reviews\/product\/(\d+)$/.exec(pathname);
 
   if (req.method !== 'GET' || !found) {
@@ -107,10 +135,10 @@ function stopServer(server) {
   });
 }
 
-export async function startStubs({ productPort = 3000, reviewPort = 3002 } = {}) {
+export async function startStubs({ productPort = 3000, reviewPort = 3002, verbose = true } = {}) {
   const servers = [
-    { name: 'product', server: http.createServer(productService), port: productPort },
-    { name: 'review', server: http.createServer(reviewService), port: reviewPort },
+    { name: 'product', server: http.createServer(logged('product', productService, verbose)), port: productPort },
+    { name: 'review', server: http.createServer(logged('review', reviewService, verbose)), port: reviewPort },
   ];
 
   const results = await Promise.allSettled(

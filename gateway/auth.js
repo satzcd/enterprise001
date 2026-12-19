@@ -1,5 +1,6 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { log } from './logger.js';
 import { findUser } from './users.js';
 
 const SECRET = process.env.JWT_SECRET;
@@ -32,8 +33,11 @@ export async function login(req, res) {
   const passwordOk = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_HASH);
 
   if (!user || !passwordOk) {
+    log.warn('login gagal', { requestId: req.id, ip: req.ip });
     return res.status(401).json({ message: 'Username atau password salah' });
   }
+
+  log.info('login berhasil', { requestId: req.id, userId: user.id, ip: req.ip });
 
   const token = jwt.sign(
     { role: user.role, name: user.name, username: user.username },

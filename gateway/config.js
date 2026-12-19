@@ -10,25 +10,28 @@ function readNumberEnv(name, fallback) {
 }
 
 export const config = {
+  // Catatan paling rendah yang ditulis: debug, info, warn, atau error.
+  logLevel: process.env.LOG_LEVEL ?? 'info',
   port: readNumberEnv('PORT', 8080),
 
   // Alamat service. Kuncinya dipakai oleh proxy, breaker, dan pesan error.
   services: {
     product: {
       name: 'product-service',
-      url: process.env.PRODUCT_URL ?? 'http://localhost:3000',
+      url: process.env.PRODUCT_URL ?? 'http://localhost:3200',
     },
     cart: {
       name: 'cart-service',
-      url: process.env.CART_URL ?? 'http://localhost:3001',
+      url: process.env.CART_URL ?? 'http://localhost:3201',
+      healthPath: '/up',
     },
     review: {
       name: 'review-service',
-      url: process.env.REVIEW_URL ?? 'http://localhost:3002',
+      url: process.env.REVIEW_URL ?? 'http://localhost:3202',
     },
     order: {
       name: 'order-service',
-      url: process.env.ORDER_URL ?? 'http://localhost:3003',
+      url: process.env.ORDER_URL ?? 'http://localhost:3203',
     },
   },
 

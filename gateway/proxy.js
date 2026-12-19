@@ -5,6 +5,7 @@ import { createProxyMiddleware } from 'http-proxy-middleware';
 import { config } from './config.js';
 import { UpstreamError, CircuitOpenError, sendFailure } from './failures.js';
 import { upstreams } from './upstream.js';
+import { log } from './logger.js';
 
 export function serviceProxy({ path, service, forwardIdentity }) {
   const { name, url } = config.services[service];
@@ -21,7 +22,9 @@ export function serviceProxy({ path, service, forwardIdentity }) {
   // Pintu masuk: kalau circuit sedang terbuka, tolak sebelum menyentuh service.
   function guard(req, res, next) {
     if (!breaker.tryAcquire()) {
-      return sendFailure(res, new CircuitOpenError(name, breaker.snapshot().retryAfterMs));
+      const retryAfterMs = breaker.snapshot().retryAfterMs;
+      log.warn('request ditolak circuit breaker', { upstream: name, retryAfterMs });
+      return sendFailure(res, new CircuitOpenError(name, retryAfterMs));
     }
 
     // Client memutus koneksi sebelum ada hasil: kembalikan jatah percobaan.
@@ -49,6 +52,11 @@ export function serviceProxy({ path, service, forwardIdentity }) {
         const failure = new UpstreamError(`${name} ${error.code ?? error.message}`, {
           service: name,
           code: timeout ? 'TIMEOUT' : 'NETWORK',
+        });
+        log.warn('proxy gagal menghubungi service', {
+          upstream: name,
+          code: failure.code,
+          ms: waited,
         });
         settle(req, false);
         sendFailure(res, failure);
